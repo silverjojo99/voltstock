@@ -195,33 +195,33 @@ button { cursor: pointer; }
 .category-card__units { color: var(--muted); font-size: 11px; text-align: right; }
 
 /* ---------- QR tools ---------- */
-.qr-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.qr-card { display: flex; flex-direction: column; gap: 20px; padding: 22px; min-width: 0; }
-.qr-card__head { display: flex; align-items: flex-start; gap: 12px; }
-.qr-card__head h2 { font-size: 16px; margin: 1px 0 5px; }
-.qr-card__head p { font-size: 12px; line-height: 1.5; }
-.qr-card__icon {
+.barcode-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.barcode-card { display: flex; flex-direction: column; gap: 20px; padding: 22px; min-width: 0; }
+.barcode-card__head { display: flex; align-items: flex-start; gap: 12px; }
+.barcode-card__head h2 { font-size: 16px; margin: 1px 0 5px; }
+.barcode-card__head p { font-size: 12px; line-height: 1.5; }
+.barcode-card__icon {
   width: 40px; height: 40px; flex: none; display: grid; place-items: center;
   border-radius: 11px; color: var(--blue); background: #f3e7c8;
 }
-.qr-generator__form { display: flex; flex-direction: column; gap: 14px; }
-.qr-generator__form .field input { width: 100%; }
-.qr-generator__output { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.qr-generator__canvas { padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
-.qr-generator__canvas canvas { display: block; max-width: 100%; height: auto; }
-.qr-placeholder {
+.barcode-generator__form { display: flex; flex-direction: column; gap: 14px; }
+.barcode-generator__form .field input { width: 100%; }
+.barcode-generator__output { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.barcode-generator__canvas { padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; max-width: 100%; overflow-x: auto; }
+.barcode-generator__canvas canvas { display: block; max-width: 100%; height: auto; }
+.barcode-placeholder {
   min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; padding: 20px; border: 1px dashed var(--line); border-radius: 12px;
   color: var(--muted); font-size: 12px; text-align: center;
 }
-.qr-scanner__preview {
+.barcode-scanner__preview {
   position: relative; min-height: 240px; overflow: hidden; display: grid; place-items: center;
   border-radius: 12px; background: #30291f; color: #fff;
 }
-.qr-scanner__preview video { display: block; width: 100%; max-height: 360px; object-fit: cover; }
-.qr-scanner__overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; color: #e6d3a8; font-size: 12px; text-align: center; }
-.qr-scanner__result { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff8e8; font-size: 12px; }
-.qr-scanner__result p { margin-top: 6px; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
+.barcode-scanner__preview video { display: block; width: 100%; max-height: 360px; object-fit: cover; }
+.barcode-scanner__overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; color: #e6d3a8; font-size: 12px; text-align: center; }
+.barcode-scanner__result { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff8e8; font-size: 12px; }
+.barcode-scanner__result p { margin-top: 6px; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
 
 /* ---------- Table card ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -513,7 +513,7 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
 }
 
 @media (max-width: 960px) {
-  .qr-tools { grid-template-columns: 1fr; }
+  .barcode-tools { grid-template-columns: 1fr; }
   .topbar {
     display: flex; align-items: center; gap: 8px;
     position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 20;
@@ -563,7 +563,7 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
 }
 
 @media (max-width: 560px) {
-  .qr-card { padding: 18px; }
+  .barcode-card { padding: 18px; }
   .auth-card { padding: 26px 22px; }
   .main { padding: 76px 14px 32px; }
   .page-head { flex-direction: column; }

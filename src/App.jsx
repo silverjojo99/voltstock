@@ -15,7 +15,7 @@ import {
   Menu,
   Pencil,
   Plus,
-  QrCode,
+  Barcode,
   Search,
   Smartphone,
   Trash2,
@@ -27,7 +27,7 @@ import { getProductPhotoUrl, isSupabaseConfigured, supabase } from "./supabase.j
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
 import { formatMoney, translate } from "./i18n.js";
 
-const QrTools = lazy(() => import("./QrTools.jsx"));
+const BarcodeTools = lazy(() => import("./BarcodeTools.jsx"));
 
 const CATEGORY_ICON = {
   Computers: Laptop,
@@ -69,7 +69,7 @@ function Sidebar({ open, user, profile, page, onNavigate, onSignOut, t }) {
           ["stock", Box, "nav.stock"],
           ["categories", Search, "nav.categories"],
           ["activity", Activity, "nav.activity"],
-          ["qr", QrCode, "nav.qr"],
+          ["barcode", Barcode, "nav.barcode"],
         ].map(([pageKey, Icon, labelKey]) => (
           <button
             className={`nav__item ${page === pageKey ? "nav__item--active" : ""}`}
@@ -711,9 +711,9 @@ export default function App() {
           </>
         )}
 
-        {page === "qr" && (
-          <Suspense fallback={<p className="load-note" role="status">{t("qr.loading")}</p>}>
-            <QrTools t={t} />
+        {page === "barcode" && (
+          <Suspense fallback={<p className="load-note" role="status">{t("barcode.loading")}</p>}>
+            <BarcodeTools t={t} />
           </Suspense>
         )}
       </main>
