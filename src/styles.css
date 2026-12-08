@@ -225,6 +225,21 @@ button { cursor: pointer; }
 .barcode-scanner__controls { display: flex; flex-wrap: wrap; gap: 10px; }
 .barcode-scanner__not-found { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .barcode-scanner__not-found .barcode-generator__form { width: 100%; }
+.barcode-scanner__ready {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px;
+  background: #fff8e8; font-size: 12px;
+}
+.barcode-scanner__ready strong { color: var(--ink); }
+.barcode-scanner__ready > span:last-child { color: var(--muted); }
+.barcode-scanner__ready-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #12935a; }
+.barcode-scanner__ready--received .barcode-scanner__ready-dot { background: var(--blue); }
+.barcode-scanner__settings summary { color: var(--blue-dark); font-size: 12px; font-weight: 700; cursor: pointer; }
+.barcode-scanner__settings-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px;
+}
+.barcode-scanner__settings-grid .field input, .barcode-scanner__settings-grid .field select { width: 100%; }
 
 /* ---------- Table card ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -605,6 +620,7 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
 
 @media (max-width: 560px) {
   .barcode-card { padding: 18px; }
+  .barcode-scanner__settings-grid { grid-template-columns: 1fr; }
   .auth-card { padding: 26px 22px; }
   .main { padding: 76px 14px 32px; }
   .page-head { flex-direction: column; }
