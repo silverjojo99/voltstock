@@ -16,7 +16,9 @@ ELECTRO BEJAAD uses one shared inventory for every authenticated user in a Supab
 
 5. Restart the Vite server after changing environment variables.
 
-The migrations create the shared products table, user profiles, an append-only activity log, photo storage rules, row-level security policies, and realtime subscriptions. The stock-movement details migration adds a view that lists each recorded stock increase or decrease with its quantity and before/after stock levels. The app shows the latest 100 movements and lets you filter received and sent-out items from the Activity page. The initial migration seeds sample inventory only where a SKU does not already exist.
+The migrations create the shared products table, user profiles, an append-only activity log, photo storage rules, row-level security policies, and realtime subscriptions. The stock-movement details migration adds a view that lists each recorded stock increase or decrease with its quantity and before/after stock levels. The product-action migration records sale, stock-addition, return, and adjustment types and adds a stock-locked RPC for operations from the scanner. The barcode migration adds a unique optional product barcode and optional purchase price. The app shows the latest 100 movements on the Activity page and provides complete per-product history from the barcode action screen.
+
+The scanner looks up a registered barcode first and falls back to the product SKU for older inventory. Unregistered codes can be assigned to an existing product or saved on a new product. Camera scanning requires a secure HTTPS origin (localhost is also allowed); manual entry and USB/Bluetooth keyboard-wedge scanners remain available without camera access. The flashlight control appears only when the active camera reports torch support.
 
 The later `20261029020000_import_eb_shop_inventory.sql` migration imports the EB Shop spreadsheet inventory. It combines repeated product names, applies the workbook's `New Price` and `New Qty` formulas, and assigns import SKUs. ELECTRO BEJAAD displays all product prices in Moroccan dirhams (MAD/DH).
 

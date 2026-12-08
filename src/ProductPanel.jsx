@@ -4,9 +4,19 @@ import { CATEGORIES } from "./data.js";
 import { translate } from "./i18n.js";
 
 const MAX_BYTES = 15 * 1024 * 1024;
-const empty = { name: "", sku: "", category: CATEGORIES[0], price: "", stock: "", photo: null, photoFile: null };
+const empty = {
+  name: "",
+  sku: "",
+  barcode: "",
+  category: CATEGORIES[0],
+  purchasePrice: "",
+  price: "",
+  stock: "",
+  photo: null,
+  photoFile: null,
+};
 
-export default function ProductPanel({ open, product, onClose, onSave, language, t }) {
+export default function ProductPanel({ open, product, initialBarcode = "", onClose, onSave, language, t }) {
   const [form, setForm] = useState(empty);
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState("");
@@ -20,12 +30,19 @@ export default function ProductPanel({ open, product, onClose, onSave, language,
     setSaveError("");
     setForm(
       product
-        ? { ...empty, ...product, price: String(product.price), stock: String(product.stock) }
-        : empty
+        ? {
+          ...empty,
+          ...product,
+          barcode: product.barcode || "",
+          purchasePrice: product.purchase_price == null ? "" : String(product.purchase_price),
+          price: String(product.price),
+          stock: String(product.stock),
+        }
+        : { ...empty, barcode: initialBarcode }
     );
     const t = setTimeout(() => nameRef.current?.focus(), 250);
     return () => clearTimeout(t);
-  }, [open, product]);
+  }, [open, product, initialBarcode]);
 
   useEffect(() => {
     if (form.photo?.startsWith("blob:")) return () => URL.revokeObjectURL(form.photo);
@@ -61,6 +78,8 @@ export default function ProductPanel({ open, product, onClose, onSave, language,
     if (!form.sku.trim()) next.sku = t("panel.enterSku");
     if (form.price === "" || !Number.isFinite(Number(form.price)) || Number(form.price) < 0)
       next.price = t("panel.validPrice");
+    if (form.purchasePrice !== "" && (!Number.isFinite(Number(form.purchasePrice)) || Number(form.purchasePrice) < 0))
+      next.purchasePrice = t("panel.validPrice");
     if (form.stock === "" || Number(form.stock) < 0 || !Number.isInteger(Number(form.stock)))
       next.stock = t("panel.wholeNumber");
     setErrors(next);
@@ -71,7 +90,9 @@ export default function ProductPanel({ open, product, onClose, onSave, language,
       await onSave({
         name: form.name.trim(),
         sku: form.sku.trim().toUpperCase(),
+        barcode: form.barcode.trim() || null,
         category: form.category,
+        purchasePrice: form.purchasePrice === "" ? null : Number(form.purchasePrice),
         price: Number(form.price),
         stock: Number(form.stock),
         photoFile: form.photoFile,
@@ -153,12 +174,42 @@ export default function ProductPanel({ open, product, onClose, onSave, language,
                 {errors.sku && <span className="field__error">{errors.sku}</span>}
               </label>
               <label className="field">
+                <span className="field__label">{t("panel.barcode")}</span>
+                <input
+                  value={form.barcode}
+                  onChange={set("barcode")}
+                  placeholder={t("panel.barcodePlaceholder")}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+            </div>
+
+            <div className="grid-2">
+              <label className="field">
                 <span className="field__label">{t("panel.category")}</span>
                 <select value={form.category} onChange={set("category")}>
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>{translate(language, `category.${c}`)}</option>
                   ))}
                 </select>
+              </label>
+              <label className="field">
+                <span className="field__label">{t("panel.purchasePrice")}</span>
+                <div className="prefix">
+                  <span>DH</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    className={errors.purchasePrice ? "invalid" : ""}
+                    placeholder="0.00"
+                    value={form.purchasePrice}
+                    onChange={set("purchasePrice")}
+                  />
+                </div>
+                {errors.purchasePrice && <span className="field__error">{errors.purchasePrice}</span>}
               </label>
             </div>
 

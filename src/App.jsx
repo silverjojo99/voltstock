@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { getStatus, CATEGORIES } from "./data.js";
 import ProductPanel from "./ProductPanel.jsx";
+import ProductAction from "./ProductAction.jsx";
 import AuthScreen from "./AuthScreen.jsx";
 import { getProductPhotoUrl, isSupabaseConfigured, supabase } from "./supabase.js";
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
@@ -118,6 +119,15 @@ function AuthLoading({ language, onLanguageChange, t }) {
   );
 }
 
+function normalizeProduct(product) {
+  return {
+    ...product,
+    price: Number(product.price),
+    purchase_price: product.purchase_price == null ? null : Number(product.purchase_price),
+    photo: getProductPhotoUrl(product.photo_path),
+  };
+}
+
 export default function App() {
   const [language, setLanguage] = useState(() => {
     try {
@@ -146,6 +156,10 @@ export default function App() {
   const [page, setPage] = useState("overview");
   const [panelOpen, setPanelOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [identifiedProduct, setIdentifiedProduct] = useState(null);
+  const [pendingBarcode, setPendingBarcode] = useState("");
+  const [newProductBarcode, setNewProductBarcode] = useState("");
+  const [scanLookupLoading, setScanLookupLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -218,7 +232,7 @@ export default function App() {
       supabase.from("products").select("*").order("name"),
       supabase.from("profiles").select("id,display_name,email"),
       supabase.from("inventory_stock_movements")
-        .select("id,product_id,product_name,sku,direction,quantity,stock_before,stock_after,actor_id,occurred_at")
+        .select("id,product_id,product_name,sku,direction,quantity,stock_before,stock_after,movement_type,note,actor_id,occurred_at")
         .order("occurred_at", { ascending: false })
         .limit(100),
       supabase.from("inventory_movement_totals").select("items_in,items_out").single(),
@@ -226,11 +240,7 @@ export default function App() {
       if (!active) return;
       const failed = [productResult, profileResult, movementResult, totalsResult].find((result) => result.error);
       if (failed) throw failed.error;
-      setProducts((productResult.data || []).map((product) => ({
-        ...product,
-        price: Number(product.price),
-        photo: getProductPhotoUrl(product.photo_path),
-      })));
+      setProducts((productResult.data || []).map(normalizeProduct));
       setProfiles(Object.fromEntries((profileResult.data || []).map((profile) => [profile.id, profile])));
       setMovements(movementResult.data || []);
       setMovementTotals({
@@ -293,11 +303,13 @@ export default function App() {
 
   const openAdd = () => {
     setEditing(null);
+    setNewProductBarcode("");
     setActionError("");
     setPanelOpen(true);
   };
   const openEdit = (product) => {
     setEditing(product);
+    setNewProductBarcode("");
     setActionError("");
     setPanelOpen(true);
   };
@@ -316,19 +328,127 @@ export default function App() {
     const productData = {
       name: data.name,
       sku: data.sku,
+      barcode: data.barcode,
       category: data.category,
+      purchase_price: data.purchasePrice,
       price: data.price,
       stock: data.stock,
       photo_path: photoPath,
       tone: editing?.tone || "#e4e8ef",
     };
-    const result = editing
-      ? await supabase.from("products").update(productData).eq("id", editing.id)
-      : await supabase.from("products").insert(productData);
-    if (result.error) throw result.error;
+    let createdProduct = null;
+    if (editing) {
+      const { error } = await supabase.from("products").update(productData).eq("id", editing.id);
+      if (error) throw error;
+    } else {
+      const { data: inserted, error } = await supabase.from("products").insert(productData).select("*").single();
+      if (error) throw error;
+      createdProduct = inserted;
+    }
     setPanelOpen(false);
     setRefreshToken((value) => value + 1);
+    if (createdProduct && newProductBarcode) {
+      setIdentifiedProduct(normalizeProduct(createdProduct));
+      setPendingBarcode("");
+      setNewProductBarcode("");
+      setPage("productAction");
+    }
   };
+
+  const handleProductIdentified = useCallback(async (scannedCode) => {
+    const code = scannedCode.trim();
+    if (!code) return;
+    setScanLookupLoading(true);
+    setPendingBarcode("");
+    setActionError("");
+    try {
+      let { data: product, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("barcode", code)
+        .maybeSingle();
+      if (error) throw error;
+      if (!product) {
+        const result = await supabase
+          .from("products")
+          .select("*")
+          .eq("sku", code.toUpperCase())
+          .maybeSingle();
+        if (result.error) throw result.error;
+        product = result.data;
+      }
+      if (!product) {
+        setPendingBarcode(code);
+        return;
+      }
+      const identified = normalizeProduct(product);
+      setPendingBarcode("");
+      setIdentifiedProduct(identified);
+      setPage("productAction");
+    } catch (error) {
+      setActionError(t("productAction.lookupFailed", {
+        message: error.message || t("productAction.movementFailed"),
+      }));
+    } finally {
+      setScanLookupLoading(false);
+    }
+  }, [t]);
+
+  const registerScannedProduct = (barcode) => {
+    setEditing(null);
+    setNewProductBarcode(barcode);
+    setActionError("");
+    setPanelOpen(true);
+  };
+
+  const assignScannedBarcode = async (product, barcode) => {
+    if (!navigator.onLine) throw new Error(t("error.offlineSave"));
+    if (product.barcode && !window.confirm(t("productAction.replaceBarcode", {
+      name: product.name,
+      oldBarcode: product.barcode,
+      newBarcode: barcode,
+    }))) return false;
+    const { data, error } = await supabase
+      .from("products")
+      .update({ barcode })
+      .eq("id", product.id)
+      .select("*")
+      .single();
+    if (error) throw error;
+    const identified = normalizeProduct(data);
+    setProducts((current) => current.map((item) => item.id === identified.id ? identified : item));
+    setIdentifiedProduct(identified);
+    setPendingBarcode("");
+    setActionError("");
+    setPage("productAction");
+    return true;
+  };
+
+  const handleInventoryMovement = async (product, movementType, quantity, note) => {
+    setActionError("");
+    if (!navigator.onLine) throw new Error(t("error.offlineSave"));
+    const { data: stockAfter, error } = await supabase.rpc("apply_inventory_movement", {
+      p_product_id: product.id,
+      p_quantity: quantity,
+      p_movement_type: movementType,
+      p_note: note || null,
+    });
+    if (error) throw error;
+    if (!Number.isInteger(stockAfter)) throw new Error(t("productAction.movementFailed"));
+    setProducts((current) => current.map((item) => item.id === product.id ? { ...item, stock: stockAfter } : item));
+    setIdentifiedProduct((current) => current?.id === product.id ? { ...current, stock: stockAfter } : current);
+    setRefreshToken((value) => value + 1);
+  };
+
+  const loadProductHistory = useCallback(async (productId) => {
+    const { data, error } = await supabase
+      .from("inventory_stock_movements")
+      .select("id,product_id,product_name,sku,direction,quantity,stock_before,stock_after,movement_type,note,actor_id,occurred_at")
+      .eq("product_id", productId)
+      .order("occurred_at", { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }, []);
 
   const handleDelete = async (product) => {
     if (!window.confirm(t("error.deleteProduct", { name: product.name }))) return;
@@ -384,6 +504,9 @@ export default function App() {
   }
 
   const currentProfile = profiles[session.user.id];
+  const actionProduct = identifiedProduct
+    ? products.find((product) => product.id === identifiedProduct.id) || identifiedProduct
+    : null;
 
   return (
     <div className="app">
@@ -713,14 +836,36 @@ export default function App() {
 
         {page === "barcode" && (
           <Suspense fallback={<p className="load-note" role="status">{t("barcode.loading")}</p>}>
-            <BarcodeTools t={t} />
+            <BarcodeTools
+              t={t}
+              products={products}
+              pendingBarcode={pendingBarcode}
+              identifying={scanLookupLoading}
+              onProductIdentified={handleProductIdentified}
+              onRegisterNew={registerScannedProduct}
+              onAssignBarcode={assignScannedBarcode}
+            />
           </Suspense>
+        )}
+        {page === "productAction" && actionProduct && (
+          <ProductAction
+            product={actionProduct}
+            profiles={profiles}
+            language={language}
+            online={online}
+            t={t}
+            onEdit={openEdit}
+            onMove={handleInventoryMovement}
+            loadHistory={loadProductHistory}
+            onScanAnother={() => navigate("barcode")}
+          />
         )}
       </main>
 
       <ProductPanel
         open={panelOpen}
         product={editing}
+        initialBarcode={newProductBarcode}
         onClose={() => setPanelOpen(false)}
         onSave={handleSave}
         language={language}
