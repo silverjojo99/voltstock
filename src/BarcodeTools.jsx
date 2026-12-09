@@ -10,6 +10,17 @@ const DEFAULT_SCANNER_INPUT_CONFIG = {
   duplicateWindowMs: 700,
 };
 
+const NON_FATAL_SCAN_ERRORS = new Set([
+  "NotFoundException",
+  "ChecksumException",
+  "FormatException",
+]);
+
+function isNonFatalScanError(error) {
+  return NON_FATAL_SCAN_ERRORS.has(error?.name)
+    || NON_FATAL_SCAN_ERRORS.has(error?.getKind?.());
+}
+
 function isEditableTarget(target) {
   return target instanceof Element && Boolean(target.closest(
     'input, textarea, select, [contenteditable="true"], [role="textbox"]'
@@ -272,7 +283,7 @@ export default function BarcodeTools({
             trackRef.current = null;
             setTorchEnabled(false);
             setTorchAvailable(false);
-          } else if (error && !["NotFoundException", "ChecksumException", "FormatException"].includes(error.name)) {
+          } else if (error && !isNonFatalScanError(error)) {
             const message = error instanceof Error ? error.message : String(error);
             setScanError(t("barcode.cameraFailed", { message }));
             setScanning(false);
