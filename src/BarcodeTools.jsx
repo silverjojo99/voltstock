@@ -48,6 +48,7 @@ export default function BarcodeTools({
   const [assigning, setAssigning] = useState(false);
   const videoRef = useRef(null);
   const barcodeCanvasRef = useRef(null);
+  const hardwareScanInputRef = useRef(null);
   const controlsRef = useRef(null);
   const mountedRef = useRef(false);
   const scanRequestRef = useRef(0);
@@ -151,6 +152,7 @@ export default function BarcodeTools({
       scanProcessingRef.current = false;
       if (mountedRef.current) setScanProcessing(false);
     }
+    if (source === "physical" && mountedRef.current) setHardwareScan("");
     return true;
   }, [detectionConfig, t]);
 
@@ -180,7 +182,7 @@ export default function BarcodeTools({
     const onKeyDown = (event) => {
       if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
       if (event.key === "Shift" || event.key === "CapsLock") return;
-      if (isEditableTarget(event.target)) {
+      if (isEditableTarget(event.target) && event.target !== hardwareScanInputRef.current) {
         clearKeyBuffer();
         return;
       }
@@ -189,7 +191,6 @@ export default function BarcodeTools({
       const gap = buffer.lastKeyAt === null ? 0 : event.timeStamp - buffer.lastKeyAt;
       if (gap > detectionConfig.maximumKeyGapMs) {
         clearKeyBuffer();
-        keyBufferRef.current.rapid = false;
       }
 
       if (event.key === "Enter" || event.key === "Tab") {
@@ -487,6 +488,7 @@ export default function BarcodeTools({
             <span className="field__label">{t("barcode.manualOrHardwareLabel")}</span>
             <input
               type="text"
+              ref={hardwareScanInputRef}
               value={hardwareScan}
               onChange={(event) => setHardwareScan(event.target.value)}
               placeholder={t("barcode.manualOrHardwarePlaceholder")}
