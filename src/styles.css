@@ -305,6 +305,7 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
 .badge--out { background: #fde1e1; color: #c23030; }
 .cell--actions { display: flex; justify-content: flex-end; gap: 4px; }
 .empty { padding: 48px 20px; text-align: center; color: var(--muted); }
+.lcd-search-card .search { flex: 1; max-width: 460px; }
 .lcd-compatibility { margin-top: 16px; }
 .lcd-compatibility__head {
   display: flex; align-items: flex-start; justify-content: space-between;

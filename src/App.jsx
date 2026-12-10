@@ -70,6 +70,7 @@ function Sidebar({ open, user, profile, page, onNavigate, onSignOut, t }) {
           ["overview", BarChart3, "nav.overview"],
           ["stock", Box, "nav.stock"],
           ["categories", Search, "nav.categories"],
+          ["lcd", Smartphone, "nav.lcd"],
           ["activity", Activity, "nav.activity"],
           ["barcode", Barcode, "nav.barcode"],
         ].map(([pageKey, Icon, labelKey]) => (
@@ -129,6 +130,43 @@ function normalizeProduct(product) {
   };
 }
 
+function LcdCompatibilityList({ groups, t }) {
+  if (!groups.length) return null;
+
+  return (
+    <section className="card lcd-compatibility" aria-labelledby="lcd-compatibility-title">
+      <header className="lcd-compatibility__head">
+        <div>
+          <span className="eyebrow">{t("lcd.eyebrow")}</span>
+          <h2 id="lcd-compatibility-title">{t("lcd.compatibleOptions")}</h2>
+        </div>
+        <p>{t("lcd.compatibilityDescription")}</p>
+      </header>
+      <div className="lcd-compatibility__list">
+        {groups.map((group) => (
+          <article className="lcd-compatibility__item" key={group.id}>
+            <div className="lcd-compatibility__item-head">
+              <div>
+                <h3>{group.name}</h3>
+                <span className="muted small">{group.brand}</span>
+              </div>
+              <div className="lcd-compatibility__badges">
+                <span className="chip">{group.spec}</span>
+                <span className="chip">{group.grade}</span>
+                <span className="chip">{group.type}</span>
+              </div>
+            </div>
+            <span className="lcd-compatibility__label">{t("lcd.compatibleModels")}</span>
+            <div className="lcd-compatibility__models">
+              {group.models.map((model) => <span className="chip" key={model}>{model}</span>)}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const [language, setLanguage] = useState(() => {
     try {
@@ -151,6 +189,7 @@ export default function App() {
   const [actionError, setActionError] = useState("");
   const [refreshToken, setRefreshToken] = useState(0);
   const [query, setQuery] = useState("");
+  const [lcdQuery, setLcdQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [status, setStatus] = useState("All");
   const [movementFilter, setMovementFilter] = useState("all");
@@ -298,6 +337,7 @@ export default function App() {
   }, [products, query, category, status]);
 
   const compatibleLcds = useMemo(() => findCompatibleLcds(query.trim()), [query]);
+  const lcdSearchResults = useMemo(() => findCompatibleLcds(lcdQuery.trim()), [lcdQuery]);
 
   const visibleMovements = useMemo(
     () => movementFilter === "all" ? movements : movements.filter((movement) => movement.direction === movementFilter),
@@ -648,6 +688,33 @@ export default function App() {
           </section>
         )}
 
+        {page === "lcd" && (
+          <>
+            <section className="card lcd-search-card">
+              <div className="table-card__head">
+                <div>
+                  <span className="eyebrow">{t("lcd.eyebrow")}</span>
+                  <h2>{t("lcd.searchHeading")}</h2>
+                </div>
+                <label className="search" aria-label={t("lcd.searchLabel")}>
+                  <Search size={18} />
+                  <input
+                    type="search"
+                    placeholder={t("lcd.searchPlaceholder")}
+                    value={lcdQuery}
+                    onChange={(event) => setLcdQuery(event.target.value)}
+                  />
+                </label>
+              </div>
+              {!lcdQuery.trim() && <div className="empty">{t("lcd.searchPrompt")}</div>}
+              {lcdQuery.trim() && !lcdSearchResults.length && (
+                <div className="empty">{t("lcd.noMatches")}</div>
+              )}
+            </section>
+            <LcdCompatibilityList groups={lcdSearchResults} t={t} />
+          </>
+        )}
+
         {(page === "stock" || page === "categories") && <>
         <section className="card table-card">
           <div className="table-card__head">
@@ -732,38 +799,7 @@ export default function App() {
             })}
           </div>
         </section>
-        {query.trim() && compatibleLcds.length > 0 && (
-          <section className="card lcd-compatibility" aria-labelledby="lcd-compatibility-title">
-            <header className="lcd-compatibility__head">
-              <div>
-                <span className="eyebrow">{t("lcd.eyebrow")}</span>
-                <h2 id="lcd-compatibility-title">{t("lcd.compatibleOptions")}</h2>
-              </div>
-              <p>{t("lcd.compatibilityDescription")}</p>
-            </header>
-            <div className="lcd-compatibility__list">
-              {compatibleLcds.map((group) => (
-                <article className="lcd-compatibility__item" key={group.id}>
-                  <div className="lcd-compatibility__item-head">
-                    <div>
-                      <h3>{group.name}</h3>
-                      <span className="muted small">{group.brand}</span>
-                    </div>
-                    <div className="lcd-compatibility__badges">
-                      <span className="chip">{group.spec}</span>
-                      <span className="chip">{group.grade}</span>
-                      <span className="chip">{group.type}</span>
-                    </div>
-                  </div>
-                  <span className="lcd-compatibility__label">{t("lcd.compatibleModels")}</span>
-                  <div className="lcd-compatibility__models">
-                    {group.models.map((model) => <span className="chip" key={model}>{model}</span>)}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
+        {query.trim() && <LcdCompatibilityList groups={compatibleLcds} t={t} />}
         </>}
 
         {page === "activity" && (
