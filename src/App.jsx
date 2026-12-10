@@ -27,6 +27,7 @@ import AuthScreen from "./AuthScreen.jsx";
 import { getProductPhotoUrl, isSupabaseConfigured, supabase } from "./supabase.js";
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
 import { formatMoney, translate } from "./i18n.js";
+import { findCompatibleLcds } from "./lcdCompatibility.js";
 
 const BarcodeTools = lazy(() => import("./BarcodeTools.jsx"));
 
@@ -295,6 +296,8 @@ export default function App() {
       return matchesQuery && matchesCategory && matchesStatus;
     });
   }, [products, query, category, status]);
+
+  const compatibleLcds = useMemo(() => findCompatibleLcds(query.trim()), [query]);
 
   const visibleMovements = useMemo(
     () => movementFilter === "all" ? movements : movements.filter((movement) => movement.direction === movementFilter),
@@ -645,7 +648,8 @@ export default function App() {
           </section>
         )}
 
-        {(page === "stock" || page === "categories") && <section className="card table-card">
+        {(page === "stock" || page === "categories") && <>
+        <section className="card table-card">
           <div className="table-card__head">
             <h2>
               {page === "categories" && category !== "All" ? t(`category.${category}`) : t("table.allProducts")}{" "}
@@ -727,7 +731,40 @@ export default function App() {
               );
             })}
           </div>
-        </section>}
+        </section>
+        {query.trim() && compatibleLcds.length > 0 && (
+          <section className="card lcd-compatibility" aria-labelledby="lcd-compatibility-title">
+            <header className="lcd-compatibility__head">
+              <div>
+                <span className="eyebrow">{t("lcd.eyebrow")}</span>
+                <h2 id="lcd-compatibility-title">{t("lcd.compatibleOptions")}</h2>
+              </div>
+              <p>{t("lcd.compatibilityDescription")}</p>
+            </header>
+            <div className="lcd-compatibility__list">
+              {compatibleLcds.map((group) => (
+                <article className="lcd-compatibility__item" key={group.id}>
+                  <div className="lcd-compatibility__item-head">
+                    <div>
+                      <h3>{group.name}</h3>
+                      <span className="muted small">{group.brand}</span>
+                    </div>
+                    <div className="lcd-compatibility__badges">
+                      <span className="chip">{group.spec}</span>
+                      <span className="chip">{group.grade}</span>
+                      <span className="chip">{group.type}</span>
+                    </div>
+                  </div>
+                  <span className="lcd-compatibility__label">{t("lcd.compatibleModels")}</span>
+                  <div className="lcd-compatibility__models">
+                    {group.models.map((model) => <span className="chip" key={model}>{model}</span>)}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+        </>}
 
         {page === "activity" && (
           <>
