@@ -19,6 +19,7 @@ import {
   Search,
   Smartphone,
   Trash2,
+  Wallet,
 } from "lucide-react";
 import { getStatus, CATEGORIES } from "./data.js";
 import ProductPanel from "./ProductPanel.jsx";
@@ -68,6 +69,7 @@ function Sidebar({ open, user, profile, page, onNavigate, onSignOut, t }) {
       <nav className="nav">
         {[
           ["overview", BarChart3, "nav.overview"],
+          ["cash", Wallet, "nav.cash"],
           ["stock", Box, "nav.stock"],
           ["categories", Search, "nav.categories"],
           ["lcd", Smartphone, "nav.lcd"],
@@ -183,6 +185,15 @@ export default function App() {
   const [profiles, setProfiles] = useState({});
   const [movements, setMovements] = useState([]);
   const [movementTotals, setMovementTotals] = useState({ items_in: 0, items_out: 0 });
+  const [cashEntries, setCashEntries] = useState([]);
+  const [cashSummary, setCashSummary] = useState(null);
+  const [cashType, setCashType] = useState("repair");
+  const [cashDescription, setCashDescription] = useState("");
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashFilter, setCashFilter] = useState("all");
+  const [cashEntriesLimit, setCashEntriesLimit] = useState(100);
+  const [cashSaving, setCashSaving] = useState(false);
+  const [cashNotice, setCashNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [loadError, setLoadError] = useState("");
@@ -261,6 +272,8 @@ export default function App() {
       setProfiles({});
       setMovements([]);
       setMovementTotals({ items_in: 0, items_out: 0 });
+      setCashEntries([]);
+      setCashSummary(null);
       setLoading(false);
       return undefined;
     }
@@ -276,9 +289,14 @@ export default function App() {
         .order("occurred_at", { ascending: false })
         .limit(100),
       supabase.from("inventory_movement_totals").select("items_in,items_out").single(),
-    ]).then(([productResult, profileResult, movementResult, totalsResult]) => {
+      supabase.from("cash_entries")
+        .select("id,entry_type,description,amount,quantity,product_id,note,actor_id,occurred_at")
+        .order("occurred_at", { ascending: false })
+        .limit(cashEntriesLimit),
+      supabase.from("cash_entry_totals").select("*").single(),
+    ]).then(([productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult]) => {
       if (!active) return;
-      const failed = [productResult, profileResult, movementResult, totalsResult].find((result) => result.error);
+      const failed = [productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult].find((result) => result.error);
       if (failed) throw failed.error;
       setProducts((productResult.data || []).map(normalizeProduct));
       setProfiles(Object.fromEntries((profileResult.data || []).map((profile) => [profile.id, profile])));
@@ -287,6 +305,10 @@ export default function App() {
         items_in: Number(totalsResult.data.items_in),
         items_out: Number(totalsResult.data.items_out),
       });
+      setCashEntries(cashResult.data || []);
+      setCashSummary(Object.fromEntries(
+        Object.entries(cashTotalsResult.data).map(([key, value]) => [key, Number(value)])
+      ));
     }).catch((error) => {
       if (active) setLoadError(error.message || t("error.unableLoadInventory"));
     }).finally(() => {
@@ -296,7 +318,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [session?.user?.id, refreshToken]);
+  }, [session?.user?.id, refreshToken, cashEntriesLimit]);
 
   useEffect(() => {
     if (!session?.user) return undefined;
@@ -309,6 +331,7 @@ export default function App() {
       .channel(`shared-inventory-${session.user.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "products" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory_activity" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "cash_entries" }, refresh)
       .subscribe();
     return () => {
       clearTimeout(timer);
@@ -342,6 +365,10 @@ export default function App() {
   const visibleMovements = useMemo(
     () => movementFilter === "all" ? movements : movements.filter((movement) => movement.direction === movementFilter),
     [movements, movementFilter]
+  );
+  const visibleCashEntries = useMemo(
+    () => cashFilter === "all" ? cashEntries : cashEntries.filter((entry) => entry.entry_type === cashFilter),
+    [cashEntries, cashFilter]
   );
 
   const openAdd = () => {
@@ -483,6 +510,41 @@ export default function App() {
     setRefreshToken((value) => value + 1);
   };
 
+  const handleCashEntry = async (event) => {
+    event.preventDefault();
+    setActionError("");
+    setCashNotice("");
+    const amount = Number(cashAmount);
+    const description = cashDescription.trim();
+    if (!description || description.length > 200 || !Number.isFinite(amount) || amount <= 0) {
+      setActionError(t("cash.invalidEntry"));
+      return;
+    }
+    if (!navigator.onLine) {
+      setActionError(t("error.offlineSave"));
+      return;
+    }
+
+    setCashSaving(true);
+    try {
+      const { error } = await supabase.from("cash_entries").insert({
+        entry_type: cashType,
+        description,
+        amount,
+        actor_id: session.user.id,
+      });
+      if (error) throw error;
+      setCashDescription("");
+      setCashAmount("");
+      setCashNotice(t("cash.saved"));
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message || t("cash.saveFailed"));
+    } finally {
+      setCashSaving(false);
+    }
+  };
+
   const loadProductHistory = useCallback(async (productId) => {
     const { data, error } = await supabase
       .from("inventory_stock_movements")
@@ -587,6 +649,11 @@ export default function App() {
                 <Plus size={18} /> {t("page.addItem")}
               </button>
             )}
+            {page === "cash" && (
+              <button className="btn btn--primary" onClick={() => document.getElementById("cash-description")?.focus()} disabled={!online}>
+                <Plus size={18} /> {t("cash.addEntry")}
+              </button>
+            )}
           </div>
         </div>
 
@@ -643,6 +710,10 @@ export default function App() {
                 ["stock", Box, products.length, "page.stockLink"],
                 ["categories", Search, stats.categories, "page.categoryLink"],
                 ["activity", Activity, movements.length, "page.activityLink"],
+                ["cash", Wallet, cashSummary
+                  ? cashSummary.sales_count + cashSummary.repairs_count + cashSummary.services_count
+                    + cashSummary.other_income_count + cashSummary.expenses_count
+                  : 0, "page.cashLink"],
               ].map(([target, Icon, count, labelKey]) => (
                 <button className="page-link card" onClick={() => navigate(target)} key={target}>
                   <span className="page-link__icon"><Icon size={21} /></span>
@@ -655,6 +726,170 @@ export default function App() {
               ))}
             </section>
           </>
+        )}
+
+        {page === "cash" && cashSummary && (
+          <section className="cash-counter">
+            <section className="stats cash-counter__stats" aria-label={t("cash.summary")}>
+              <StatCard
+                tone="green"
+                icon={<ArrowDownLeft size={30} strokeWidth={2} />}
+                label={t("cash.totalIncome")}
+                value={formatMoney(cashSummary.income_total, language)}
+                hint={t("cash.allTime")}
+              />
+              <StatCard
+                tone="amber"
+                icon={<ArrowUpRight size={30} strokeWidth={2} />}
+                label={t("cash.totalExpenses")}
+                value={formatMoney(cashSummary.expense_total, language)}
+                hint={t("cash.allTime")}
+              />
+              <StatCard
+                tone="blue"
+                icon={<Wallet size={30} strokeWidth={2} />}
+                label={t("cash.net")}
+                value={formatMoney(cashSummary.net_total, language)}
+                hint={t("cash.incomeMinusExpenses")}
+              />
+              <StatCard
+                tone="purple"
+                icon={<DollarSign size={30} strokeWidth={2} />}
+                label={t("cash.todayIncome")}
+                value={formatMoney(cashSummary.today_income, language)}
+                hint={t("cash.today")}
+              />
+            </section>
+
+            <section className="cash-categories" aria-label={t("cash.breakdown")}>
+              {[
+                ["sale", "sales_amount", "sales_count"],
+                ["repair", "repairs_amount", "repairs_count"],
+                ["service", "services_amount", "services_count"],
+                ["other_income", "other_income_amount", "other_income_count"],
+                ["expense", "expenses_amount", "expenses_count"],
+              ].map(([type, amountKey, countKey]) => (
+                <article className="card cash-category" key={type}>
+                  <span className="cash-category__name">{t(`cash.type.${type}`)}</span>
+                  <strong>{formatMoney(cashSummary[amountKey], language)}</strong>
+                  <span className="muted small">
+                    {t("cash.entryCount", { count: cashSummary[countKey] })}
+                  </span>
+                </article>
+              ))}
+            </section>
+
+            <section className="card cash-form-card" aria-labelledby="cash-form-title">
+              <div className="cash-section-head">
+                <div>
+                  <span className="eyebrow">{t("cash.recordActivity")}</span>
+                  <h2 id="cash-form-title">{t("cash.addManualEntry")}</h2>
+                </div>
+                <span className="muted small">{t("cash.salesNote")}</span>
+              </div>
+              <form className="cash-entry-form" onSubmit={handleCashEntry}>
+                <label className="field">
+                  <span className="field__label">{t("cash.typeLabel")}</span>
+                  <select value={cashType} onChange={(event) => setCashType(event.target.value)}>
+                    {["repair", "service", "other_income", "expense"].map((type) => (
+                      <option value={type} key={type}>{t(`cash.type.${type}`)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("cash.description")}</span>
+                  <input
+                    id="cash-description"
+                    value={cashDescription}
+                    onChange={(event) => setCashDescription(event.target.value)}
+                    maxLength={200}
+                    required
+                    placeholder={t("cash.descriptionPlaceholder")}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("cash.amount")}</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={cashAmount}
+                    onChange={(event) => setCashAmount(event.target.value)}
+                    required
+                    placeholder="0.00"
+                  />
+                </label>
+                <button className="btn btn--primary" type="submit" disabled={!online || cashSaving}>
+                  <Plus size={18} /> {cashSaving ? t("cash.saving") : t("cash.addEntry")}
+                </button>
+              </form>
+              {cashNotice && <p className="form-message form-message--success" role="status">{cashNotice}</p>}
+            </section>
+
+            <section className="card cash-ledger" aria-labelledby="cash-ledger-title">
+              <div className="cash-section-head">
+                <div>
+                  <span className="eyebrow">{t("cash.ledger")}</span>
+                  <h2 id="cash-ledger-title">{t("cash.recentEntries")}</h2>
+                  <span className="muted small">{t("cash.latestEntries")}</span>
+                </div>
+                <label className="cash-filter">
+                  <span className="sr-only">{t("cash.filterEntries")}</span>
+                  <select value={cashFilter} onChange={(event) => setCashFilter(event.target.value)}>
+                    <option value="all">{t("cash.filter.all")}</option>
+                    {["sale", "repair", "service", "other_income", "expense"].map((type) => (
+                      <option value={type} key={type}>{t(`cash.type.${type}`)}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {visibleCashEntries.length === 0 ? (
+                <div className="empty">{t("cash.noEntries")}</div>
+              ) : (
+                <ol className="cash-list">
+                  {visibleCashEntries.map((entry) => {
+                    const occurredAt = new Date(entry.occurred_at);
+                    const actor = profiles[entry.actor_id];
+                    const locale = language === "fr" ? "fr-FR" : "en-US";
+                    return (
+                      <li className="cash-entry" key={entry.id}>
+                        <span className={`cash-entry__icon ${entry.entry_type === "expense" ? "cash-entry__icon--expense" : ""}`}>
+                          {entry.entry_type === "expense" ? <ArrowUpRight size={19} /> : <ArrowDownLeft size={19} />}
+                        </span>
+                        <div className="cash-entry__details">
+                          <strong>{entry.description}</strong>
+                          <span>{t(`cash.type.${entry.entry_type}`)}{entry.quantity > 1 ? ` · ${t("cash.quantity", { count: entry.quantity })}` : ""}</span>
+                          {entry.note && <span>{entry.note}</span>}
+                          <span className="muted">{t("activity.changedBy", {
+                            name: actor?.display_name || actor?.email || t("activity.unknownUser"),
+                          })}</span>
+                        </div>
+                        <strong className={`cash-entry__amount ${entry.entry_type === "expense" ? "cash-entry__amount--expense" : ""}`}>
+                          {entry.entry_type === "expense" ? "−" : "+"}{formatMoney(Number(entry.amount), language)}
+                        </strong>
+                        <time dateTime={entry.occurred_at}>
+                          {occurredAt.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}
+                          {" · "}
+                          {occurredAt.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
+                        </time>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              {cashEntries.length >= cashEntriesLimit && (
+                <div className="cash-ledger__more">
+                  <button
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => setCashEntriesLimit((limit) => limit + 100)}
+                    disabled={loading}
+                  >
+                    {t("cash.loadMore")}
+                  </button>
+                </div>
+              )}
+            </section>
+          </section>
         )}
 
         {page === "categories" && (
