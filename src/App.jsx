@@ -190,6 +190,7 @@ export default function App() {
   const [cashType, setCashType] = useState("repair");
   const [cashDescription, setCashDescription] = useState("");
   const [cashAmount, setCashAmount] = useState("");
+  const [cashEditing, setCashEditing] = useState(null);
   const [cashFilter, setCashFilter] = useState("all");
   const [cashEntriesLimit, setCashEntriesLimit] = useState(100);
   const [cashSaving, setCashSaving] = useState(false);
@@ -526,23 +527,56 @@ export default function App() {
     }
 
     setCashSaving(true);
+    const wasEditing = Boolean(cashEditing);
     try {
-      const { error } = await supabase.from("cash_entries").insert({
-        entry_type: cashType,
-        description,
-        amount,
-        actor_id: session.user.id,
-      });
-      if (error) throw error;
+      if (cashEditing) {
+        const { data, error } = await supabase
+          .from("cash_entries")
+          .update({ entry_type: cashType, description, amount })
+          .eq("id", cashEditing.id)
+          .select("id")
+          .single();
+        if (error) throw error;
+        if (!data) throw new Error(t("cash.saveFailed"));
+      } else {
+        const { error } = await supabase.from("cash_entries").insert({
+          entry_type: cashType,
+          description,
+          amount,
+          actor_id: session.user.id,
+        });
+        if (error) throw error;
+      }
+      setCashEditing(null);
+      if (wasEditing) setCashType("repair");
       setCashDescription("");
       setCashAmount("");
-      setCashNotice(t("cash.saved"));
+      setCashNotice(t(wasEditing ? "cash.updated" : "cash.saved"));
       setRefreshToken((value) => value + 1);
     } catch (error) {
       setActionError(error.message || t("cash.saveFailed"));
     } finally {
       setCashSaving(false);
     }
+  };
+
+  const handleCashEdit = (entry) => {
+    setCashEditing(entry);
+    setCashType(entry.entry_type);
+    setCashDescription(entry.description);
+    setCashAmount(Number(entry.amount).toFixed(2));
+    setCashNotice("");
+    setActionError("");
+    document.getElementById("cash-description")?.focus();
+  };
+
+  const cancelCashEdit = () => {
+    setCashEditing(null);
+    setCashType("repair");
+    setCashDescription("");
+    setCashAmount("");
+    setCashNotice("");
+    setActionError("");
   };
 
   const loadProductHistory = useCallback(async (productId) => {
@@ -783,7 +817,7 @@ export default function App() {
               <div className="cash-section-head">
                 <div>
                   <span className="eyebrow">{t("cash.recordActivity")}</span>
-                  <h2 id="cash-form-title">{t("cash.addManualEntry")}</h2>
+                  <h2 id="cash-form-title">{t(cashEditing ? "cash.editManualEntry" : "cash.addManualEntry")}</h2>
                 </div>
                 <span className="muted small">{t("cash.salesNote")}</span>
               </div>
@@ -819,9 +853,17 @@ export default function App() {
                     placeholder="0.00"
                   />
                 </label>
-                <button className="btn btn--primary" type="submit" disabled={!online || cashSaving}>
-                  <Plus size={18} /> {cashSaving ? t("cash.saving") : t("cash.addEntry")}
-                </button>
+                <div className="cash-entry-form__actions">
+                  <button className="btn btn--primary" type="submit" disabled={!online || cashSaving}>
+                    {cashEditing ? <Pencil size={18} /> : <Plus size={18} />}
+                    {cashSaving ? t("cash.saving") : t(cashEditing ? "cash.updateEntry" : "cash.addEntry")}
+                  </button>
+                  {cashEditing && (
+                    <button className="btn btn--ghost" type="button" onClick={cancelCashEdit} disabled={cashSaving}>
+                      {t("cash.cancelEdit")}
+                    </button>
+                  )}
+                </div>
               </form>
               {cashNotice && <p className="form-message form-message--success" role="status">{cashNotice}</p>}
             </section>
@@ -852,7 +894,7 @@ export default function App() {
                     const actor = profiles[entry.actor_id];
                     const locale = language === "fr" ? "fr-FR" : "en-US";
                     return (
-                      <li className="cash-entry" key={entry.id}>
+                      <li className={`cash-entry ${entry.entry_type === "sale" ? "cash-entry--readonly" : ""}`} key={entry.id}>
                         <span className={`cash-entry__icon ${entry.entry_type === "expense" ? "cash-entry__icon--expense" : ""}`}>
                           {entry.entry_type === "expense" ? <ArrowUpRight size={19} /> : <ArrowDownLeft size={19} />}
                         </span>
@@ -872,6 +914,18 @@ export default function App() {
                           {" · "}
                           {occurredAt.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
                         </time>
+                        {entry.entry_type !== "sale" && (
+                          <button
+                            className="icon-btn cash-entry__edit"
+                            type="button"
+                            aria-label={t("cash.editEntry")}
+                            title={t("cash.editEntry")}
+                            onClick={() => handleCashEdit(entry)}
+                            disabled={!online || cashSaving}
+                          >
+                            <Pencil size={17} />
+                          </button>
+                        )}
                       </li>
                     );
                   })}

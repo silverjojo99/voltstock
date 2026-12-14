@@ -613,18 +613,20 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
   padding: 20px 22px;
 }
 .cash-entry-form .field select, .cash-entry-form .field input { width: 100%; }
-.cash-entry-form .btn { height: 42px; }
+.cash-entry-form__actions { display: flex; align-items: center; gap: 8px; }
+.cash-entry-form__actions .btn { height: 42px; }
 .cash-form-card > .form-message { margin: 0 22px 18px; }
 .cash-filter select { min-width: 170px; }
 .cash-list { margin: 0; padding: 0 22px; list-style: none; }
 .cash-entry {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto 180px;
+  grid-template-columns: 38px minmax(0, 1fr) auto 180px auto;
   align-items: center;
   gap: 14px;
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
 }
+.cash-entry--readonly { grid-template-columns: 38px minmax(0, 1fr) auto 180px; }
 .cash-entry:last-child { border-bottom: 0; }
 .cash-entry__icon {
   width: 38px;
@@ -642,6 +644,7 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
 .cash-entry__amount { color: #0e7a4a; font-size: 14px; white-space: nowrap; }
 .cash-entry__amount--expense { color: #b36b00; }
 .cash-entry time { text-align: right; }
+.cash-entry__edit { width: 36px; height: 36px; }
 .cash-ledger__more { display: flex; justify-content: center; padding: 14px; border-top: 1px solid var(--line); }
 
 /* ---------- Responsive ---------- */
@@ -746,10 +749,12 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
   .cash-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cash-section-head { align-items: flex-start; flex-direction: column; padding: 18px; }
   .cash-entry-form { grid-template-columns: 1fr; padding: 18px; }
-  .cash-entry-form .btn { width: 100%; }
+  .cash-entry-form__actions { flex-direction: column; align-items: stretch; }
+  .cash-entry-form__actions .btn { width: 100%; }
   .cash-filter, .cash-filter select { width: 100%; }
   .cash-list { padding: 0 18px; }
-  .cash-entry { grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; }
+  .cash-entry { grid-template-columns: 38px minmax(0, 1fr) auto auto; gap: 10px; }
+  .cash-entry--readonly { grid-template-columns: 38px minmax(0, 1fr) auto; }
   .cash-entry time { grid-column: 2 / -1; text-align: left; }
   .movement-list { padding: 0 18px; }
   .movement-item { grid-template-columns: 38px minmax(0, 1fr); gap: 10px; }
