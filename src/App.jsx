@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   BarChart3,
   Box,
+  ClipboardList,
   DollarSign,
   Gamepad2,
   Headphones,
@@ -69,6 +70,7 @@ function Sidebar({ open, user, profile, page, onNavigate, onSignOut, t }) {
       <nav className="nav">
         {[
           ["overview", BarChart3, "nav.overview"],
+          ["requests", ClipboardList, "nav.requests"],
           ["cash", Wallet, "nav.cash"],
           ["stock", Box, "nav.stock"],
           ["categories", Search, "nav.categories"],
@@ -187,6 +189,20 @@ export default function App() {
   const [movementTotals, setMovementTotals] = useState({ items_in: 0, items_out: 0 });
   const [cashEntries, setCashEntries] = useState([]);
   const [cashSummary, setCashSummary] = useState(null);
+  const [inventoryRequests, setInventoryRequests] = useState([]);
+  const [requestName, setRequestName] = useState("");
+  const [requestQuantity, setRequestQuantity] = useState("1");
+  const [requestNotes, setRequestNotes] = useState("");
+  const [editingRequest, setEditingRequest] = useState(null);
+  const [requestSaving, setRequestSaving] = useState(false);
+  const [requestNotice, setRequestNotice] = useState("");
+  const [receivingRequest, setReceivingRequest] = useState(null);
+  const [receiveMode, setReceiveMode] = useState("existing");
+  const [receiveProductId, setReceiveProductId] = useState("");
+  const [receiveSku, setReceiveSku] = useState("");
+  const [receiveCategory, setReceiveCategory] = useState(CATEGORIES[0]);
+  const [receivePrice, setReceivePrice] = useState("");
+  const [receiveSaving, setReceiveSaving] = useState(false);
   const [cashType, setCashType] = useState("repair");
   const [cashDescription, setCashDescription] = useState("");
   const [cashAmount, setCashAmount] = useState("");
@@ -276,6 +292,7 @@ export default function App() {
       setMovementTotals({ items_in: 0, items_out: 0 });
       setCashEntries([]);
       setCashSummary(null);
+      setInventoryRequests([]);
       setLoading(false);
       return undefined;
     }
@@ -296,9 +313,12 @@ export default function App() {
         .order("occurred_at", { ascending: false })
         .limit(cashEntriesLimit),
       supabase.from("cash_entry_totals").select("*").single(),
-    ]).then(([productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult]) => {
+      supabase.from("inventory_requests")
+        .select("id,item_name,quantity,notes,status,product_id,requested_by,received_by,created_at,updated_at,received_at")
+        .order("created_at", { ascending: false }),
+    ]).then(([productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult, requestResult]) => {
       if (!active) return;
-      const failed = [productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult].find((result) => result.error);
+      const failed = [productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult, requestResult].find((result) => result.error);
       if (failed) throw failed.error;
       setProducts((productResult.data || []).map(normalizeProduct));
       setProfiles(Object.fromEntries((profileResult.data || []).map((profile) => [profile.id, profile])));
@@ -311,6 +331,7 @@ export default function App() {
       setCashSummary(Object.fromEntries(
         Object.entries(cashTotalsResult.data).map(([key, value]) => [key, Number(value)])
       ));
+      setInventoryRequests(requestResult.data || []);
     }).catch((error) => {
       if (active) setLoadError(error.message || t("error.unableLoadInventory"));
     }).finally(() => {
@@ -334,6 +355,7 @@ export default function App() {
       .on("postgres_changes", { event: "*", schema: "public", table: "products" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory_activity" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "cash_entries" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "inventory_requests" }, refresh)
       .subscribe();
     return () => {
       clearTimeout(timer);
@@ -626,6 +648,119 @@ export default function App() {
     }
   };
 
+  const resetRequestForm = () => {
+    setEditingRequest(null);
+    setRequestName("");
+    setRequestQuantity("1");
+    setRequestNotes("");
+    setRequestNotice("");
+  };
+
+  const handleRequestSubmit = async (event) => {
+    event.preventDefault();
+    setActionError("");
+    setRequestNotice("");
+    const itemName = requestName.trim();
+    const quantity = Number(requestQuantity);
+    const notes = requestNotes.trim();
+    if (!itemName || itemName.length > 200 || !Number.isInteger(quantity) || quantity < 1 || notes.length > 500) {
+      setActionError(t("requests.invalid"));
+      return;
+    }
+    if (!navigator.onLine) {
+      setActionError(t("error.offlineSave"));
+      return;
+    }
+
+    setRequestSaving(true);
+    try {
+      const requestData = { item_name: itemName, quantity, notes: notes || null };
+      if (editingRequest) {
+        const { error } = await supabase
+          .from("inventory_requests")
+          .update(requestData)
+          .eq("id", editingRequest.id)
+          .select("id")
+          .single();
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("inventory_requests")
+          .insert({ ...requestData, requested_by: session.user.id });
+        if (error) throw error;
+      }
+      const wasEditing = Boolean(editingRequest);
+      resetRequestForm();
+      setRequestNotice(t(wasEditing ? "requests.updated" : "requests.added"));
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message || t("requests.saveFailed"));
+    } finally {
+      setRequestSaving(false);
+    }
+  };
+
+  const handleRequestEdit = (request) => {
+    setEditingRequest(request);
+    setRequestName(request.item_name);
+    setRequestQuantity(String(request.quantity));
+    setRequestNotes(request.notes || "");
+    setReceivingRequest(null);
+    setRequestNotice("");
+    setActionError("");
+    document.getElementById("request-name")?.focus();
+  };
+
+  const openRequestReceive = (request) => {
+    setReceivingRequest(request);
+    setReceiveMode(products.length ? "existing" : "new");
+    setReceiveProductId("");
+    setReceiveSku("");
+    setReceiveCategory(CATEGORIES[0]);
+    setReceivePrice("");
+    setActionError("");
+  };
+
+  const handleRequestReceive = async (event) => {
+    event.preventDefault();
+    if (!receivingRequest) return;
+    setActionError("");
+    setRequestNotice("");
+    const sku = receiveSku.trim().toUpperCase();
+    const price = Number(receivePrice);
+    if (receiveMode === "existing" && !receiveProductId) {
+      setActionError(t("requests.chooseProduct"));
+      return;
+    }
+    if (receiveMode === "new" && (!sku || sku.length > 100 || !Number.isFinite(price) || price < 0)) {
+      setActionError(t("requests.invalidNewProduct"));
+      return;
+    }
+    if (!navigator.onLine) {
+      setActionError(t("error.offlineSave"));
+      return;
+    }
+
+    setReceiveSaving(true);
+    try {
+      const { error } = await supabase.rpc("receive_inventory_request", {
+        p_request_id: receivingRequest.id,
+        p_product_id: receiveMode === "existing" ? receiveProductId : null,
+        p_sku: receiveMode === "new" ? sku : null,
+        p_category: receiveMode === "new" ? receiveCategory : null,
+        p_price: receiveMode === "new" ? price : null,
+      });
+      if (error) throw error;
+      setReceivingRequest(null);
+      setRequestNotice(t("requests.received"));
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message || t("requests.receiveFailed"));
+    } finally {
+      setReceiveSaving(false);
+    }
+  };
+
   const loadProductHistory = useCallback(async (productId) => {
     const { data, error } = await supabase
       .from("inventory_stock_movements")
@@ -733,6 +868,15 @@ export default function App() {
             {page === "cash" && (
               <button className="btn btn--primary" onClick={() => document.getElementById("cash-description")?.focus()} disabled={!online}>
                 <Plus size={18} /> {t("cash.addEntry")}
+              </button>
+            )}
+            {page === "requests" && (
+              <button
+                className="btn btn--primary"
+                onClick={() => document.getElementById("request-name")?.focus()}
+                disabled={!online}
+              >
+                <Plus size={18} /> {t("requests.add")}
               </button>
             )}
           </div>
@@ -1019,6 +1163,211 @@ export default function App() {
                     {t("cash.loadMore")}
                   </button>
                 </div>
+              )}
+            </section>
+          </section>
+        )}
+
+        {page === "requests" && (
+          <section className="request-page">
+            <section className="card request-form-card" aria-labelledby="request-form-title">
+              <div className="cash-section-head">
+                <div>
+                  <span className="eyebrow">{t("requests.eyebrow")}</span>
+                  <h2 id="request-form-title">{t(editingRequest ? "requests.editTitle" : "requests.addTitle")}</h2>
+                </div>
+                <span className="muted small">{t("requests.sharedNote")}</span>
+              </div>
+              <form className="request-form" onSubmit={handleRequestSubmit}>
+                <label className="field">
+                  <span className="field__label">{t("requests.itemName")}</span>
+                  <input
+                    id="request-name"
+                    value={requestName}
+                    onChange={(event) => setRequestName(event.target.value)}
+                    maxLength={200}
+                    required
+                    placeholder={t("requests.itemPlaceholder")}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("requests.quantity")}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={requestQuantity}
+                    onChange={(event) => setRequestQuantity(event.target.value)}
+                    required
+                  />
+                </label>
+                <label className="field request-form__notes">
+                  <span className="field__label">{t("requests.notes")}</span>
+                  <textarea
+                    value={requestNotes}
+                    onChange={(event) => setRequestNotes(event.target.value)}
+                    maxLength={500}
+                    rows={2}
+                    placeholder={t("requests.notesPlaceholder")}
+                  />
+                </label>
+                <div className="request-form__actions">
+                  <button className="btn btn--primary" type="submit" disabled={!online || requestSaving}>
+                    {requestSaving ? t("requests.saving") : t(editingRequest ? "requests.saveChanges" : "requests.add")}
+                  </button>
+                  {editingRequest && (
+                    <button className="btn btn--ghost" type="button" onClick={resetRequestForm} disabled={requestSaving}>
+                      {t("requests.cancel")}
+                    </button>
+                  )}
+                </div>
+              </form>
+              {requestNotice && <p className="form-message form-message--success" role="status">{requestNotice}</p>}
+            </section>
+
+            <section className="card request-list-card" aria-labelledby="request-list-title">
+              <div className="cash-section-head">
+                <div>
+                  <span className="eyebrow">{t("requests.eyebrow")}</span>
+                  <h2 id="request-list-title">{t("requests.listTitle")}</h2>
+                </div>
+                <span className="muted small">{t("requests.count", { count: inventoryRequests.length })}</span>
+              </div>
+              {inventoryRequests.length === 0 ? (
+                <div className="empty">{t("requests.empty")}</div>
+              ) : (
+                <ol className="request-list">
+                  {inventoryRequests.map((request) => {
+                    const actor = profiles[request.requested_by];
+                    const requestDate = new Date(request.created_at);
+                    const locale = language === "fr" ? "fr-FR" : "en-US";
+                    const linkedProduct = products.find((product) => product.id === request.product_id);
+                    return (
+                      <li className="request-item" key={request.id}>
+                        <div className="request-item__content">
+                          <div className="request-item__heading">
+                            <h3>{request.item_name}</h3>
+                            <span className={`request-status request-status--${request.status}`}>
+                              {t(`requests.status.${request.status}`)}
+                            </span>
+                          </div>
+                          <p className="muted small">{t("requests.quantityRequested", { count: request.quantity })}</p>
+                          {request.notes && <p className="request-item__notes">{request.notes}</p>}
+                          <span className="muted small">
+                            {t("requests.addedBy", {
+                              name: actor?.display_name || actor?.email || t("activity.unknownUser"),
+                            })}
+                            {" · "}
+                            {requestDate.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}
+                          </span>
+                          {request.status === "received" && linkedProduct && (
+                            <span className="muted small">{t("requests.addedToStock", { name: linkedProduct.name })}</span>
+                          )}
+                        </div>
+                        <div className="request-item__actions">
+                          <button
+                            className="icon-btn"
+                            type="button"
+                            aria-label={t("requests.edit", { name: request.item_name })}
+                            title={t("requests.edit", { name: request.item_name })}
+                            onClick={() => handleRequestEdit(request)}
+                            disabled={!online || requestSaving || receiveSaving}
+                          >
+                            <Pencil size={17} />
+                          </button>
+                          {request.status === "pending" && (
+                            <button
+                              className="btn btn--primary btn--sm"
+                              type="button"
+                              onClick={() => openRequestReceive(request)}
+                              disabled={!online || receiveSaving}
+                            >
+                              {t("requests.receive")}
+                            </button>
+                          )}
+                        </div>
+                        {receivingRequest?.id === request.id && (
+                          <form className="request-receive-form" onSubmit={handleRequestReceive}>
+                            <label className="field">
+                              <span className="field__label">{t("requests.receiveAs")}</span>
+                              <select
+                                value={receiveMode}
+                                onChange={(event) => setReceiveMode(event.target.value)}
+                              >
+                                <option value="existing">{t("requests.existingProduct")}</option>
+                                <option value="new">{t("requests.newProduct")}</option>
+                              </select>
+                            </label>
+                            {receiveMode === "existing" ? (
+                              <label className="field">
+                                <span className="field__label">{t("requests.selectProduct")}</span>
+                                <select
+                                  value={receiveProductId}
+                                  onChange={(event) => setReceiveProductId(event.target.value)}
+                                  required
+                                >
+                                  <option value="">{t("requests.chooseProduct")}</option>
+                                  {products.map((product) => (
+                                    <option value={product.id} key={product.id}>
+                                      {product.name} · {product.sku} · {t("requests.stockCount", { count: product.stock })}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : (
+                              <>
+                                <label className="field">
+                                  <span className="field__label">{t("panel.sku")}</span>
+                                  <input
+                                    value={receiveSku}
+                                    onChange={(event) => setReceiveSku(event.target.value)}
+                                    maxLength={100}
+                                    required
+                                  />
+                                </label>
+                                <label className="field">
+                                  <span className="field__label">{t("panel.category")}</span>
+                                  <select
+                                    value={receiveCategory}
+                                    onChange={(event) => setReceiveCategory(event.target.value)}
+                                  >
+                                    {CATEGORIES.map((item) => (
+                                      <option value={item} key={item}>{t(`category.${item}`)}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <label className="field">
+                                  <span className="field__label">{t("panel.retailPrice")}</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={receivePrice}
+                                    onChange={(event) => setReceivePrice(event.target.value)}
+                                    required
+                                  />
+                                </label>
+                              </>
+                            )}
+                            <div className="request-form__actions">
+                              <button className="btn btn--primary" type="submit" disabled={!online || receiveSaving}>
+                                {receiveSaving ? t("requests.receiving") : t("requests.confirmReceive")}
+                              </button>
+                              <button
+                                className="btn btn--ghost"
+                                type="button"
+                                onClick={() => setReceivingRequest(null)}
+                                disabled={receiveSaving}
+                              >
+                                {t("requests.cancel")}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </section>
           </section>

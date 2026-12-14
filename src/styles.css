@@ -648,12 +648,64 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
 .cash-entry__cancel { color: #b42318; }
 .cash-ledger__more { display: flex; justify-content: center; padding: 14px; border-top: 1px solid var(--line); }
 
+/* ---------- Inventory requests ---------- */
+.request-page { display: grid; gap: 20px; }
+.request-form, .request-receive-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(120px, 0.8fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 20px 22px;
+}
+.request-form .field input, .request-form .field textarea,
+.request-receive-form .field input, .request-receive-form .field select { width: 100%; }
+.request-form textarea {
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font: inherit;
+  resize: vertical;
+}
+.request-form textarea:focus { border-color: var(--blue); outline: 0; box-shadow: 0 0 0 3px rgba(154, 107, 63, 0.14); }
+.request-form__notes { grid-column: 1 / -1; }
+.request-form__actions { display: flex; align-items: center; gap: 8px; }
+.request-list { margin: 0; padding: 0 22px; list-style: none; }
+.request-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.request-item:last-child { border-bottom: 0; }
+.request-item__content { display: flex; flex-direction: column; min-width: 0; gap: 7px; }
+.request-item__heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.request-item__heading h3 { font-size: 15px; overflow-wrap: anywhere; }
+.request-item__notes { font-size: 13px; overflow-wrap: anywhere; }
+.request-status { padding: 4px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+.request-status--pending { color: #88510b; background: #fff0d6; }
+.request-status--received { color: #0e7044; background: #dcf5e8; }
+.request-item__actions { display: flex; align-items: center; gap: 8px; }
+.request-receive-form {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(230, 211, 168, 0.25);
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
   .stats { grid-template-columns: repeat(2, 1fr); }
   .page-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cash-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cash-entry-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .request-form { grid-template-columns: minmax(0, 2fr) minmax(120px, 0.8fr); }
+  .request-form__actions { grid-column: 1 / -1; }
   .product-action__options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-card__head { align-items: flex-start; }
   .filters { flex: 1 1 100%; min-width: 0; max-width: none; width: 100%; flex-wrap: wrap; }
@@ -750,10 +802,17 @@ select:focus, .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 
   .cash-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cash-section-head { align-items: flex-start; flex-direction: column; padding: 18px; }
   .cash-entry-form { grid-template-columns: 1fr; padding: 18px; }
+  .request-form, .request-receive-form { grid-template-columns: 1fr; padding: 18px; }
+  .request-form__notes, .request-form__actions { grid-column: auto; }
+  .request-form__actions { flex-direction: column; align-items: stretch; }
+  .request-form__actions .btn { width: 100%; }
   .cash-entry-form__actions { flex-direction: column; align-items: stretch; }
   .cash-entry-form__actions .btn { width: 100%; }
   .cash-filter, .cash-filter select { width: 100%; }
   .cash-list { padding: 0 18px; }
+  .request-list { padding: 0 18px; }
+  .request-item { grid-template-columns: 1fr; }
+  .request-item__actions { justify-content: flex-end; }
   .cash-entry { grid-template-columns: 38px minmax(0, 1fr) auto auto; gap: 10px; }
   .cash-entry time { grid-column: 2 / -1; text-align: left; }
   .movement-list { padding: 0 18px; }
