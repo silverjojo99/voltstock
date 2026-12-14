@@ -190,6 +190,7 @@ export default function App() {
   const [cashType, setCashType] = useState("repair");
   const [cashDescription, setCashDescription] = useState("");
   const [cashAmount, setCashAmount] = useState("");
+  const [cashQuantity, setCashQuantity] = useState("1");
   const [cashEditing, setCashEditing] = useState(null);
   const [cashFilter, setCashFilter] = useState("all");
   const [cashEntriesLimit, setCashEntriesLimit] = useState(100);
@@ -521,6 +522,11 @@ export default function App() {
       setActionError(t("cash.invalidEntry"));
       return;
     }
+    const quantity = Number(cashQuantity);
+    if (cashEditing?.entry_type === "sale" && (!Number.isInteger(quantity) || quantity < 1)) {
+      setActionError(t("cash.invalidSaleQuantity"));
+      return;
+    }
     if (!navigator.onLine) {
       setActionError(t("error.offlineSave"));
       return;
@@ -528,8 +534,17 @@ export default function App() {
 
     setCashSaving(true);
     const wasEditing = Boolean(cashEditing);
+    const wasSale = cashEditing?.entry_type === "sale";
     try {
-      if (cashEditing) {
+      if (wasSale) {
+        const { error } = await supabase.rpc("edit_cash_sale", {
+          p_entry_id: cashEditing.id,
+          p_description: description,
+          p_amount: amount,
+          p_quantity: quantity,
+        });
+        if (error) throw error;
+      } else if (cashEditing) {
         const { data, error } = await supabase
           .from("cash_entries")
           .update({ entry_type: cashType, description, amount })
@@ -551,6 +566,7 @@ export default function App() {
       if (wasEditing) setCashType("repair");
       setCashDescription("");
       setCashAmount("");
+      setCashQuantity("1");
       setCashNotice(t(wasEditing ? "cash.updated" : "cash.saved"));
       setRefreshToken((value) => value + 1);
     } catch (error) {
@@ -565,6 +581,7 @@ export default function App() {
     setCashType(entry.entry_type);
     setCashDescription(entry.description);
     setCashAmount(Number(entry.amount).toFixed(2));
+    setCashQuantity(String(entry.quantity));
     setCashNotice("");
     setActionError("");
     document.getElementById("cash-description")?.focus();
@@ -575,8 +592,38 @@ export default function App() {
     setCashType("repair");
     setCashDescription("");
     setCashAmount("");
+    setCashQuantity("1");
     setCashNotice("");
     setActionError("");
+  };
+
+  const handleCashSaleCancel = async (entry) => {
+    if (!window.confirm(t("cash.cancelSaleConfirm", { description: entry.description }))) return;
+    setActionError("");
+    setCashNotice("");
+    if (!navigator.onLine) {
+      setActionError(t("error.offlineSave"));
+      return;
+    }
+
+    setCashSaving(true);
+    try {
+      const { error } = await supabase.rpc("cancel_cash_sale", { p_entry_id: entry.id });
+      if (error) throw error;
+      if (cashEditing?.id === entry.id) {
+        setCashEditing(null);
+        setCashType("repair");
+        setCashDescription("");
+        setCashAmount("");
+        setCashQuantity("1");
+      }
+      setCashNotice(t("cash.saleCancelled"));
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message || t("cash.saveFailed"));
+    } finally {
+      setCashSaving(false);
+    }
   };
 
   const loadProductHistory = useCallback(async (productId) => {
@@ -817,19 +864,25 @@ export default function App() {
               <div className="cash-section-head">
                 <div>
                   <span className="eyebrow">{t("cash.recordActivity")}</span>
-                  <h2 id="cash-form-title">{t(cashEditing ? "cash.editManualEntry" : "cash.addManualEntry")}</h2>
+                  <h2 id="cash-form-title">
+                    {t(cashEditing?.entry_type === "sale"
+                      ? "cash.editSale"
+                      : cashEditing ? "cash.editManualEntry" : "cash.addManualEntry")}
+                  </h2>
                 </div>
                 <span className="muted small">{t("cash.salesNote")}</span>
               </div>
               <form className="cash-entry-form" onSubmit={handleCashEntry}>
-                <label className="field">
-                  <span className="field__label">{t("cash.typeLabel")}</span>
-                  <select value={cashType} onChange={(event) => setCashType(event.target.value)}>
-                    {["repair", "service", "other_income", "expense"].map((type) => (
-                      <option value={type} key={type}>{t(`cash.type.${type}`)}</option>
-                    ))}
-                  </select>
-                </label>
+                {cashEditing?.entry_type !== "sale" && (
+                  <label className="field">
+                    <span className="field__label">{t("cash.typeLabel")}</span>
+                    <select value={cashType} onChange={(event) => setCashType(event.target.value)}>
+                      {["repair", "service", "other_income", "expense"].map((type) => (
+                        <option value={type} key={type}>{t(`cash.type.${type}`)}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="field">
                   <span className="field__label">{t("cash.description")}</span>
                   <input
@@ -853,6 +906,19 @@ export default function App() {
                     placeholder="0.00"
                   />
                 </label>
+                {cashEditing?.entry_type === "sale" && (
+                  <label className="field">
+                    <span className="field__label">{t("cash.quantityLabel")}</span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={cashQuantity}
+                      onChange={(event) => setCashQuantity(event.target.value)}
+                      required
+                    />
+                  </label>
+                )}
                 <div className="cash-entry-form__actions">
                   <button className="btn btn--primary" type="submit" disabled={!online || cashSaving}>
                     {cashEditing ? <Pencil size={18} /> : <Plus size={18} />}
@@ -894,7 +960,7 @@ export default function App() {
                     const actor = profiles[entry.actor_id];
                     const locale = language === "fr" ? "fr-FR" : "en-US";
                     return (
-                      <li className={`cash-entry ${entry.entry_type === "sale" ? "cash-entry--readonly" : ""}`} key={entry.id}>
+                      <li className="cash-entry" key={entry.id}>
                         <span className={`cash-entry__icon ${entry.entry_type === "expense" ? "cash-entry__icon--expense" : ""}`}>
                           {entry.entry_type === "expense" ? <ArrowUpRight size={19} /> : <ArrowDownLeft size={19} />}
                         </span>
@@ -914,7 +980,7 @@ export default function App() {
                           {" · "}
                           {occurredAt.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
                         </time>
-                        {entry.entry_type !== "sale" && (
+                        <div className="cash-entry__actions">
                           <button
                             className="icon-btn cash-entry__edit"
                             type="button"
@@ -925,7 +991,19 @@ export default function App() {
                           >
                             <Pencil size={17} />
                           </button>
-                        )}
+                          {entry.entry_type === "sale" && (
+                            <button
+                              className="icon-btn cash-entry__cancel"
+                              type="button"
+                              aria-label={t("cash.cancelSale")}
+                              title={t("cash.cancelSale")}
+                              onClick={() => handleCashSaleCancel(entry)}
+                              disabled={!online || cashSaving}
+                            >
+                              <Trash2 size={17} />
+                            </button>
+                          )}
+                        </div>
                       </li>
                     );
                   })}
