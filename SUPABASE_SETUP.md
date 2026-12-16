@@ -24,6 +24,8 @@ The scanner looks up a registered barcode first and falls back to the product SK
 
 The later `20261029020000_import_eb_shop_inventory.sql` migration imports the EB Shop spreadsheet inventory. It combines repeated product names, applies the workbook's `New Price` and `New Qty` formulas, and assigns import SKUs. ELECTRO BEJAAD displays all product prices in Moroccan dirhams (MAD/DH).
 
+The `20261216000000_import_redfix_delivery_note.sql` migration imports the legible items from RED FIX delivery note BL00001012. It uses supplier codes as SKUs, adds the invoice quantities to existing stock, stores P.U. HT as purchase price, and sets retail price to purchase price + 30 DH. The import batch is tracked to prevent duplicate stock additions if the SQL is run again.
+
 ## 2. Invite team members
 
 1. In Supabase Authentication settings, leave email/password sign-in enabled and disable public sign-ups.
