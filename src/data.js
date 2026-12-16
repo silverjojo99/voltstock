@@ -1,6 +1,6 @@
 export const CATEGORIES = ["Computers", "Phones", "Audio", "Accessories", "Gaming", "LCD", "Flex", "Batterie"];
 
-export const LOW_STOCK_THRESHOLD = 5;
+export const LOW_STOCK_THRESHOLD = 1;
 
 export const initialProducts = [
   { id: 1, name: 'MacBook Air 13" M3', sku: "CMP-00041", category: "Computers", price: 1099, stock: 12, tone: "#c9ced6" },

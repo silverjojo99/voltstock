@@ -1244,126 +1244,130 @@ export default function App() {
                     const linkedProduct = products.find((product) => product.id === request.product_id);
                     return (
                       <li className="request-item" key={request.id}>
-                        <div className="request-item__content">
-                          <div className="request-item__heading">
+                        <details className="request-item__disclosure">
+                          <summary className="request-item__summary">
                             <h3>{request.item_name}</h3>
-                            <span className={`request-status request-status--${request.status}`}>
-                              {t(`requests.status.${request.status}`)}
-                            </span>
-                          </div>
-                          <p className="muted small">{t("requests.quantityRequested", { count: request.quantity })}</p>
-                          {request.notes && <p className="request-item__notes">{request.notes}</p>}
-                          <span className="muted small">
-                            {t("requests.addedBy", {
-                              name: actor?.display_name || actor?.email || t("activity.unknownUser"),
-                            })}
-                            {" · "}
-                            {requestDate.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}
-                          </span>
-                          {request.status === "received" && linkedProduct && (
-                            <span className="muted small">{t("requests.addedToStock", { name: linkedProduct.name })}</span>
-                          )}
-                        </div>
-                        <div className="request-item__actions">
-                          <button
-                            className="icon-btn"
-                            type="button"
-                            aria-label={t("requests.edit", { name: request.item_name })}
-                            title={t("requests.edit", { name: request.item_name })}
-                            onClick={() => handleRequestEdit(request)}
-                            disabled={!online || requestSaving || receiveSaving}
-                          >
-                            <Pencil size={17} />
-                          </button>
-                          {request.status === "pending" && (
-                            <button
-                              className="btn btn--primary btn--sm"
-                              type="button"
-                              onClick={() => openRequestReceive(request)}
-                              disabled={!online || receiveSaving}
-                            >
-                              {t("requests.receive")}
-                            </button>
-                          )}
-                        </div>
-                        {receivingRequest?.id === request.id && (
-                          <form className="request-receive-form" onSubmit={handleRequestReceive}>
-                            <label className="field">
-                              <span className="field__label">{t("requests.receiveAs")}</span>
-                              <select
-                                value={receiveMode}
-                                onChange={(event) => setReceiveMode(event.target.value)}
+                          </summary>
+                          <div className="request-item__details">
+                            <div className="request-item__content">
+                              <span className={`request-status request-status--${request.status}`}>
+                                {t(`requests.status.${request.status}`)}
+                              </span>
+                              <p className="muted small">{t("requests.quantityRequested", { count: request.quantity })}</p>
+                              {request.notes && <p className="request-item__notes">{request.notes}</p>}
+                              <span className="muted small">
+                                {t("requests.addedBy", {
+                                  name: actor?.display_name || actor?.email || t("activity.unknownUser"),
+                                })}
+                                {" · "}
+                                {requestDate.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}
+                              </span>
+                              {request.status === "received" && linkedProduct && (
+                                <span className="muted small">{t("requests.addedToStock", { name: linkedProduct.name })}</span>
+                              )}
+                            </div>
+                            <div className="request-item__actions">
+                              <button
+                                className="icon-btn"
+                                type="button"
+                                aria-label={t("requests.edit", { name: request.item_name })}
+                                title={t("requests.edit", { name: request.item_name })}
+                                onClick={() => handleRequestEdit(request)}
+                                disabled={!online || requestSaving || receiveSaving}
                               >
-                                <option value="existing">{t("requests.existingProduct")}</option>
-                                <option value="new">{t("requests.newProduct")}</option>
-                              </select>
-                            </label>
-                            {receiveMode === "existing" ? (
-                              <label className="field">
-                                <span className="field__label">{t("requests.selectProduct")}</span>
-                                <select
-                                  value={receiveProductId}
-                                  onChange={(event) => setReceiveProductId(event.target.value)}
-                                  required
+                                <Pencil size={17} />
+                              </button>
+                              {request.status === "pending" && (
+                                <button
+                                  className="btn btn--primary btn--sm"
+                                  type="button"
+                                  onClick={() => openRequestReceive(request)}
+                                  disabled={!online || receiveSaving}
                                 >
-                                  <option value="">{t("requests.chooseProduct")}</option>
-                                  {products.map((product) => (
-                                    <option value={product.id} key={product.id}>
-                                      {product.name} · {product.sku} · {t("requests.stockCount", { count: product.stock })}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            ) : (
-                              <>
+                                  {t("requests.receive")}
+                                </button>
+                              )}
+                            </div>
+                            {receivingRequest?.id === request.id && (
+                              <form className="request-receive-form" onSubmit={handleRequestReceive}>
                                 <label className="field">
-                                  <span className="field__label">{t("panel.sku")}</span>
-                                  <input
-                                    value={receiveSku}
-                                    onChange={(event) => setReceiveSku(event.target.value)}
-                                    maxLength={100}
-                                    required
-                                  />
-                                </label>
-                                <label className="field">
-                                  <span className="field__label">{t("panel.category")}</span>
+                                  <span className="field__label">{t("requests.receiveAs")}</span>
                                   <select
-                                    value={receiveCategory}
-                                    onChange={(event) => setReceiveCategory(event.target.value)}
+                                    value={receiveMode}
+                                    onChange={(event) => setReceiveMode(event.target.value)}
                                   >
-                                    {CATEGORIES.map((item) => (
-                                      <option value={item} key={item}>{t(`category.${item}`)}</option>
-                                    ))}
+                                    <option value="existing">{t("requests.existingProduct")}</option>
+                                    <option value="new">{t("requests.newProduct")}</option>
                                   </select>
                                 </label>
-                                <label className="field">
-                                  <span className="field__label">{t("panel.retailPrice")}</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    value={receivePrice}
-                                    onChange={(event) => setReceivePrice(event.target.value)}
-                                    required
-                                  />
-                                </label>
-                              </>
+                                {receiveMode === "existing" ? (
+                                  <label className="field">
+                                    <span className="field__label">{t("requests.selectProduct")}</span>
+                                    <select
+                                      value={receiveProductId}
+                                      onChange={(event) => setReceiveProductId(event.target.value)}
+                                      required
+                                    >
+                                      <option value="">{t("requests.chooseProduct")}</option>
+                                      {products.map((product) => (
+                                        <option value={product.id} key={product.id}>
+                                          {product.name} · {product.sku} · {t("requests.stockCount", { count: product.stock })}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                ) : (
+                                  <>
+                                    <label className="field">
+                                      <span className="field__label">{t("panel.sku")}</span>
+                                      <input
+                                        value={receiveSku}
+                                        onChange={(event) => setReceiveSku(event.target.value)}
+                                        maxLength={100}
+                                        required
+                                      />
+                                    </label>
+                                    <label className="field">
+                                      <span className="field__label">{t("panel.category")}</span>
+                                      <select
+                                        value={receiveCategory}
+                                        onChange={(event) => setReceiveCategory(event.target.value)}
+                                      >
+                                        {CATEGORIES.map((item) => (
+                                          <option value={item} key={item}>{t(`category.${item}`)}</option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                    <label className="field">
+                                      <span className="field__label">{t("panel.retailPrice")}</span>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={receivePrice}
+                                        onChange={(event) => setReceivePrice(event.target.value)}
+                                        required
+                                      />
+                                    </label>
+                                  </>
+                                )}
+                                <div className="request-form__actions">
+                                  <button className="btn btn--primary" type="submit" disabled={!online || receiveSaving}>
+                                    {receiveSaving ? t("requests.receiving") : t("requests.confirmReceive")}
+                                  </button>
+                                  <button
+                                    className="btn btn--ghost"
+                                    type="button"
+                                    onClick={() => setReceivingRequest(null)}
+                                    disabled={receiveSaving}
+                                  >
+                                    {t("requests.cancel")}
+                                  </button>
+                                </div>
+                              </form>
                             )}
-                            <div className="request-form__actions">
-                              <button className="btn btn--primary" type="submit" disabled={!online || receiveSaving}>
-                                {receiveSaving ? t("requests.receiving") : t("requests.confirmReceive")}
-                              </button>
-                              <button
-                                className="btn btn--ghost"
-                                type="button"
-                                onClick={() => setReceivingRequest(null)}
-                                disabled={receiveSaving}
-                              >
-                                {t("requests.cancel")}
-                              </button>
-                            </div>
-                          </form>
-                        )}
+                          </div>
+                        </details>
                       </li>
                     );
                   })}
