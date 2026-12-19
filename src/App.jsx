@@ -7,6 +7,8 @@ import {
   BarChart3,
   Box,
   ClipboardList,
+  Check,
+  CreditCard,
   DollarSign,
   Gamepad2,
   Headphones,
@@ -188,6 +190,7 @@ export default function App() {
   const [movements, setMovements] = useState([]);
   const [movementTotals, setMovementTotals] = useState({ items_in: 0, items_out: 0 });
   const [cashEntries, setCashEntries] = useState([]);
+  const [creditEntries, setCreditEntries] = useState([]);
   const [cashSummary, setCashSummary] = useState(null);
   const [inventoryRequests, setInventoryRequests] = useState([]);
   const [requestName, setRequestName] = useState("");
@@ -212,6 +215,10 @@ export default function App() {
   const [cashEntriesLimit, setCashEntriesLimit] = useState(100);
   const [cashSaving, setCashSaving] = useState(false);
   const [cashNotice, setCashNotice] = useState("");
+  const [creditCustomer, setCreditCustomer] = useState("");
+  const [creditDescription, setCreditDescription] = useState("");
+  const [creditAmount, setCreditAmount] = useState("");
+  const [creditNotice, setCreditNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [loadError, setLoadError] = useState("");
@@ -291,6 +298,7 @@ export default function App() {
       setMovements([]);
       setMovementTotals({ items_in: 0, items_out: 0 });
       setCashEntries([]);
+      setCreditEntries([]);
       setCashSummary(null);
       setInventoryRequests([]);
       setLoading(false);
@@ -309,16 +317,19 @@ export default function App() {
         .limit(100),
       supabase.from("inventory_movement_totals").select("items_in,items_out").single(),
       supabase.from("cash_entries")
-        .select("id,entry_type,description,amount,quantity,product_id,note,actor_id,occurred_at")
+        .select("id,entry_type,description,amount,quantity,product_id,note,actor_id,occurred_at,customer_credit_id")
         .order("occurred_at", { ascending: false })
         .limit(cashEntriesLimit),
       supabase.from("cash_entry_totals").select("*").single(),
+      supabase.from("customer_credits")
+        .select("id,customer_name,description,amount,actor_id,created_at,paid_at,paid_by")
+        .order("created_at", { ascending: false }),
       supabase.from("inventory_requests")
         .select("id,item_name,quantity,notes,status,product_id,requested_by,received_by,created_at,updated_at,received_at")
         .order("created_at", { ascending: false }),
-    ]).then(([productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult, requestResult]) => {
+    ]).then(([productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult, creditResult, requestResult]) => {
       if (!active) return;
-      const failed = [productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult, requestResult].find((result) => result.error);
+      const failed = [productResult, profileResult, movementResult, totalsResult, cashResult, cashTotalsResult, creditResult, requestResult].find((result) => result.error);
       if (failed) throw failed.error;
       setProducts((productResult.data || []).map(normalizeProduct));
       setProfiles(Object.fromEntries((profileResult.data || []).map((profile) => [profile.id, profile])));
@@ -331,6 +342,7 @@ export default function App() {
       setCashSummary(Object.fromEntries(
         Object.entries(cashTotalsResult.data).map(([key, value]) => [key, Number(value)])
       ));
+      setCreditEntries(creditResult.data || []);
       setInventoryRequests(requestResult.data || []);
     }).catch((error) => {
       if (active) setLoadError(error.message || t("error.unableLoadInventory"));
@@ -355,6 +367,7 @@ export default function App() {
       .on("postgres_changes", { event: "*", schema: "public", table: "products" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory_activity" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "cash_entries" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "customer_credits" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory_requests" }, refresh)
       .subscribe();
     return () => {
@@ -593,6 +606,67 @@ export default function App() {
       setRefreshToken((value) => value + 1);
     } catch (error) {
       setActionError(error.message || t("cash.saveFailed"));
+    } finally {
+      setCashSaving(false);
+    }
+  };
+
+  const handleCreditEntry = async (event) => {
+    event.preventDefault();
+    setActionError("");
+    setCreditNotice("");
+    const customerName = creditCustomer.trim();
+    const description = creditDescription.trim();
+    const amount = Number(creditAmount);
+    if (!customerName || customerName.length > 200 || !description || description.length > 200
+      || !Number.isFinite(amount) || amount <= 0) {
+      setActionError(t("credit.invalidEntry"));
+      return;
+    }
+    if (!navigator.onLine) {
+      setActionError(t("error.offlineSave"));
+      return;
+    }
+
+    setCashSaving(true);
+    try {
+      const { error } = await supabase.from("customer_credits").insert({
+        customer_name: customerName,
+        description,
+        amount,
+        actor_id: session.user.id,
+      });
+      if (error) throw error;
+      setCreditCustomer("");
+      setCreditDescription("");
+      setCreditAmount("");
+      setCreditNotice(t("credit.saved"));
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message || t("credit.saveFailed"));
+    } finally {
+      setCashSaving(false);
+    }
+  };
+
+  const handleCreditPaid = async (credit) => {
+    setActionError("");
+    setCreditNotice("");
+    if (!navigator.onLine) {
+      setActionError(t("error.offlineSave"));
+      return;
+    }
+
+    setCashSaving(true);
+    try {
+      const { error } = await supabase.rpc("mark_customer_credit_paid", {
+        p_credit_id: credit.id,
+      });
+      if (error) throw error;
+      setCreditNotice(t("credit.paid"));
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message || t("credit.saveFailed"));
     } finally {
       setCashSaving(false);
     }
@@ -1004,6 +1078,104 @@ export default function App() {
               ))}
             </section>
 
+            <section className="card credit-section" aria-labelledby="credit-title">
+              <div className="cash-section-head">
+                <div>
+                  <span className="eyebrow">{t("credit.eyebrow")}</span>
+                  <h2 id="credit-title">{t("credit.title")}</h2>
+                  <span className="muted small">{t("credit.description")}</span>
+                </div>
+              </div>
+              <form className="credit-form" onSubmit={handleCreditEntry}>
+                <label className="field">
+                  <span className="field__label">{t("credit.customer")}</span>
+                  <input
+                    value={creditCustomer}
+                    onChange={(event) => setCreditCustomer(event.target.value)}
+                    maxLength={200}
+                    required
+                    placeholder={t("credit.customerPlaceholder")}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("credit.item")}</span>
+                  <input
+                    value={creditDescription}
+                    onChange={(event) => setCreditDescription(event.target.value)}
+                    maxLength={200}
+                    required
+                    placeholder={t("credit.itemPlaceholder")}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("cash.amount")}</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={creditAmount}
+                    onChange={(event) => setCreditAmount(event.target.value)}
+                    required
+                    placeholder="0.00"
+                  />
+                </label>
+                <button className="btn btn--primary" type="submit" disabled={!online || cashSaving}>
+                  <Plus size={18} /> {cashSaving ? t("cash.saving") : t("credit.add")}
+                </button>
+              </form>
+              {creditNotice && <p className="form-message form-message--success credit-section__notice" role="status">{creditNotice}</p>}
+              {creditEntries.length === 0 ? (
+                <div className="empty">{t("credit.empty")}</div>
+              ) : (
+                <ol className="credit-list">
+                  {creditEntries.map((credit) => {
+                    const createdAt = new Date(credit.created_at);
+                    const actor = profiles[credit.actor_id];
+                    const locale = language === "fr" ? "fr-FR" : "en-US";
+                    return (
+                      <li className="credit-entry" key={credit.id}>
+                        <span className={`credit-entry__icon ${credit.paid_at ? "credit-entry__icon--paid" : ""}`}>
+                          {credit.paid_at ? <Check size={19} /> : <CreditCard size={19} />}
+                        </span>
+                        <div className="credit-entry__details">
+                          <strong>{credit.customer_name}</strong>
+                          <span>{credit.description}</span>
+                          <span className="muted">
+                            {t("activity.changedBy", {
+                              name: actor?.display_name || actor?.email || t("activity.unknownUser"),
+                            })}
+                          </span>
+                        </div>
+                        <strong className="credit-entry__amount">{formatMoney(Number(credit.amount), language)}</strong>
+                        <div className="credit-entry__status">
+                          <span className={`credit-status ${credit.paid_at ? "credit-status--paid" : ""}`}>
+                            {t(credit.paid_at ? "credit.statusPaid" : "credit.statusUnpaid")}
+                          </span>
+                          <time dateTime={credit.paid_at || credit.created_at}>
+                            {new Date(credit.paid_at || credit.created_at).toLocaleDateString(locale, {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </time>
+                        </div>
+                        {!credit.paid_at && (
+                          <button
+                            className="btn btn--ghost btn--sm"
+                            type="button"
+                            onClick={() => handleCreditPaid(credit)}
+                            disabled={!online || cashSaving}
+                          >
+                            <Check size={16} /> {t("credit.markPaid")}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
+
             <section className="card cash-form-card" aria-labelledby="cash-form-title">
               <div className="cash-section-head">
                 <div>
@@ -1125,16 +1297,18 @@ export default function App() {
                           {occurredAt.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
                         </time>
                         <div className="cash-entry__actions">
-                          <button
-                            className="icon-btn cash-entry__edit"
-                            type="button"
-                            aria-label={t("cash.editEntry")}
-                            title={t("cash.editEntry")}
-                            onClick={() => handleCashEdit(entry)}
-                            disabled={!online || cashSaving}
-                          >
-                            <Pencil size={17} />
-                          </button>
+                          {entry.customer_credit_id === null && (
+                            <button
+                              className="icon-btn cash-entry__edit"
+                              type="button"
+                              aria-label={t("cash.editEntry")}
+                              title={t("cash.editEntry")}
+                              onClick={() => handleCashEdit(entry)}
+                              disabled={!online || cashSaving}
+                            >
+                              <Pencil size={17} />
+                            </button>
+                          )}
                           {entry.entry_type === "sale" && (
                             <button
                               className="icon-btn cash-entry__cancel"
